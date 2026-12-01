@@ -95,6 +95,7 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.indexHandler)
 	mux.HandleFunc("POST /upload", a.uploadHandler)
+	mux.HandleFunc("POST /import", a.importHandler)
 	mux.HandleFunc("GET /r/{id}", a.resultHandler)
 	mux.HandleFunc("GET /d/{id}", a.downloadPageHandler)
 	mux.HandleFunc("GET /download/{id}", a.downloadHandler)

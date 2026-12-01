@@ -80,6 +80,24 @@
             <div id="queue" class="queue"></div>
         </div>
 
+        <div class="card local-import">
+            <div class="card-title">从本机导入（大文件推荐）</div>
+            <p class="import-hint">
+                浏览器上传会把文件整个复制一遍，大文件很慢。这个程序就跑在这台电脑上，
+                所以可以直接告诉它文件的本地路径 —— 同一磁盘内是<b>硬链接</b>，秒级完成、不额外占用空间。
+            </p>
+            <form method="post" action="/import" class="import-form">
+                <input type="text" name="path" class="import-input"
+                       placeholder="粘贴完整路径，例如 D:\电影\video.mp4"
+                       autocomplete="off" required>
+                <button type="submit" class="submit-btn import-btn">导入</button>
+            </form>
+            <p class="import-note">
+                提示：在资源管理器里选中文件 → 按住 Shift 右键 → 「复制文件地址」，粘贴到上面即可。
+                若导入的是回收站里的文件，不影响原文件。
+            </p>
+        </div>
+
         <div class="tabs">
             <a class="tab {{if eq .View "files"}}active{{end}}" href="/?size={{.Size}}">文件（{{.FileCount}}）</a>
             <a class="tab {{if eq .View "trash"}}active{{end}}" href="/?view=trash&size={{.Size}}">回收站（{{.TrashN}}）</a>

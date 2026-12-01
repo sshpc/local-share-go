@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -292,6 +293,95 @@ func (a *App) resultHandler(w http.ResponseWriter, r *http.Request) {
 		SizeBytes:   meta.Size,
 		DownloadURL: a.downloadURL(r, meta.ID),
 	})
+}
+
+// importHandler 处理「本机文件导入」：直接把本机磁盘上的文件接管进存储，
+// 不经过浏览器上传，因此大文件也是秒级完成。
+//
+// 硬链接优先（同卷内几乎零耗时、不占额外空间），跨卷时退化为移动或复制。
+func (a *App) importHandler(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		a.redirectHome(w, r, "表单解析失败")
+		return
+	}
+
+	rawPath := strings.TrimSpace(r.Form.Get("path"))
+	if rawPath == "" {
+		a.redirectHome(w, r, "请填写文件路径")
+		return
+	}
+
+	// 清理用户可能带上的引号（从资源管理器「复制路径」得到的形式）。
+	rawPath = strings.Trim(rawPath, `"'`)
+	rawPath = filepath.FromSlash(rawPath)
+
+	abs, err := filepath.Abs(rawPath)
+	if err != nil {
+		a.redirectHome(w, r, "路径无效："+err.Error())
+		return
+	}
+
+	// 不允许把存储目录里的文件再导入一次（避免自我复制）。
+	storeAbs, _ := filepath.Abs(a.store.Dir())
+	if rel, err := filepath.Rel(storeAbs, abs); err == nil && !strings.HasPrefix(rel, "..") {
+		a.redirectHome(w, r, "该文件已在浏览目录中，无需重复导入")
+		return
+	}
+
+	info, err := os.Stat(abs)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			a.redirectHome(w, r, "文件不存在："+abs)
+			return
+		}
+		a.redirectHome(w, r, "无法读取文件："+err.Error())
+		return
+	}
+	if info.IsDir() {
+		a.redirectHome(w, r, "目前只支持导入单个文件，暂不支持整个目录")
+		return
+	}
+
+	name := cleanFileName(filepath.Base(abs))
+	if name == "" {
+		a.redirectHome(w, r, "文件名无效")
+		return
+	}
+
+	id := newFileID()
+	mode, size, err := a.store.AdoptFile(abs, id)
+	if err != nil {
+		log.Printf("导入本机文件失败 %s: %v", abs, err)
+		a.redirectHome(w, r, "导入失败："+err.Error())
+		return
+	}
+
+	meta := FileMeta{
+		ID:           id,
+		OriginalName: name,
+		Extension:    strings.ToLower(filepath.Ext(name)),
+		Size:         size,
+		ContentType:  "",
+		UploadedAt:   time.Now().UTC(),
+	}
+	if err := a.store.SaveMeta(meta); err != nil {
+		_ = a.store.Remove(id)
+		log.Printf("保存元数据失败: %v", err)
+		a.redirectHome(w, r, "导入失败："+err.Error())
+		return
+	}
+
+	var advice string
+	switch mode {
+	case "hardlink":
+		advice = "已硬链接（秒级，原文件保留）"
+	case "move":
+		advice = "已移动（秒级）"
+	default:
+		advice = "已复制（跨磁盘，仍需读取数据）"
+	}
+	log.Printf("本机导入 %s -> %s (%s, %s)", abs, meta.ID, humanSize(size), mode)
+	a.redirectHome(w, r, fmt.Sprintf("已导入「%s」· %s · %s", name, humanSize(size), advice))
 }
 
 // uploadHandler 接收文件、落盘、记录元数据，然后重定向到结果页。

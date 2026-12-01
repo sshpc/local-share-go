@@ -49,12 +49,16 @@ func TestIndexRendersInfo(t *testing.T) {
 		}
 	}
 
-	// 自动上传：不应再有需要手动点的上传提交按钮
-	if strings.Contains(body, `<button type="submit"`) {
-		t.Fatal("首页不应再包含手动提交按钮")
+	// 自动上传：上传区不应再有「上传」提交按钮（导入表单的按钮不算）
+	if strings.Contains(body, ">上传文件<") {
+		t.Fatal("上传区不应再包含手动提交按钮")
 	}
 	if !strings.Contains(body, "multiple") {
 		t.Fatal("文件输入应支持多选")
+	}
+	// 本机导入：大文件走路径直接接管，不经过浏览器上传
+	if !strings.Contains(body, `action="/import"`) {
+		t.Fatal("首页应提供本机导入入口")
 	}
 }
 

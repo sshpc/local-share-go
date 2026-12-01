@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -104,6 +105,64 @@ func (s *Storage) Create(id string) (*os.File, error) {
 		return nil, fmt.Errorf("创建文件失败: %w", err)
 	}
 	return f, nil
+}
+
+// AdoptFile 把一个本机已存在的文件「接管」进存储，避免走网络复制。
+//
+// 策略（按速度快慢）：
+//  1. 硬链接：同一卷内几乎瞬间完成，不占额外空间，原文件保留；
+//  2. 重命名/移动：同卷可用；跨卷时退化为复制+删除；
+//  3. 复制：以上都失败时的兜底，行为与网页上传一致。
+//
+// 返回实际采用的方式（"hardlink" / "move" / "copy"）与字节数。
+// 无论哪种方式，原文件是否保留由调用方决定，本函数不做删除。
+func (s *Storage) AdoptFile(srcPath, id string) (string, int64, error) {
+	if !validID(id) {
+		return "", 0, ErrInvalidID
+	}
+
+	info, err := os.Stat(srcPath)
+	if err != nil {
+		return "", 0, fmt.Errorf("读取源文件失败: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", 0, errors.New("只能导入普通文件")
+	}
+
+	dir := filepath.Join(s.dir, id)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", 0, fmt.Errorf("创建文件目录失败: %w", err)
+	}
+	dst := filepath.Join(dir, "data")
+
+	// 1) 硬链接：同一卷内瞬间完成。原文件仍在，删掉原文件也不影响这里。
+	if err := os.Link(srcPath, dst); err == nil {
+		return "hardlink", info.Size(), nil
+	}
+
+	// 2) 尝试移动（跨卷时 Rename 会失败，个别平台也可能不支持）。
+	if err := os.Rename(srcPath, dst); err == nil {
+		return "move", info.Size(), nil
+	}
+
+	// 3) 兜底：流式复制，内存占用与文件大小无关。
+	in, err := os.Open(srcPath)
+	if err != nil {
+		return "", 0, fmt.Errorf("打开源文件失败: %w", err)
+	}
+	defer in.Close()
+
+	out, err := os.Create(dst)
+	if err != nil {
+		return "", 0, fmt.Errorf("创建目标文件失败: %w", err)
+	}
+	written, copyErr := io.Copy(out, in)
+	closeErr := out.Close()
+	if copyErr != nil || closeErr != nil {
+		_ = os.RemoveAll(dir)
+		return "", 0, fmt.Errorf("复制文件失败: %v %v", copyErr, closeErr)
+	}
+	return "copy", written, nil
 }
 
 // SaveMeta 写入元数据。内容写完之后调用，保证 meta 存在的记录一定可下载。

@@ -648,6 +648,40 @@
         font-size: 0.9rem;
     }
 
+    /* 本机导入 */
+    .local-import { border: 1px solid var(--border-color); }
+
+    .import-hint {
+        font-size: 0.85rem;
+        color: var(--secondary-color);
+        line-height: 1.7;
+        margin-bottom: 1rem;
+    }
+
+    .import-form { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+    .import-input {
+        flex: 1;
+        min-width: 220px;
+        padding: 0.7rem 0.9rem;
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        font-size: 0.875rem;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        background: #fff;
+    }
+
+    .import-input:focus { outline: 2px solid rgba(59, 130, 246, 0.3); border-color: var(--primary-color); }
+
+    .import-btn { flex: 0 0 auto; padding: 0.7rem 1.5rem; font-size: 0.9rem; min-width: 96px; }
+
+    .import-note {
+        font-size: 0.78rem;
+        color: #94a3b8;
+        margin-top: 0.75rem;
+        line-height: 1.6;
+    }
+
     @media (max-width: 768px) {
         body { padding: 1rem; }
         h1 { font-size: 1.6rem; }
